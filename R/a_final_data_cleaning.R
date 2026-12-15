@@ -3,6 +3,10 @@
 # article data
 library(tidyverse)
 
+# julia idea - prisma workflow diagram for ecology
+# general idea of the workflow
+# mattinen et al 2026 ecolography has the source and example figure
+
 # data input ===================================================================
 # main sheet
 d <- 

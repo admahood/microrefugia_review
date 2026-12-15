@@ -1,5 +1,5 @@
 # venn diagram
-.libPaths(c("/scratch/project_2016646", .libPaths()))
+.libPaths(c("/scratch/project_2016646/r_pkgs/", .libPaths()))
 libpath <- .libPaths()[1]
 
 # remotes::install_github('gaospecial/ggVennDiagram')
@@ -7,6 +7,7 @@ libpath <- .libPaths()[1]
 library(tidyverse)
 library(ggVennDiagram)
 library(janitor)
+library(ggpubr)
 
 
 # using non-strict coding ======================================================
@@ -76,8 +77,25 @@ defined <- dd |> filter(is_the_specified_refugia_defined == 'yes') |>
   length()
 
 
-
+# strict
 xms <- list(
+  space = dd |>
+    dplyr::filter(space_micro %in% c('yes')) |>
+    dplyr::pull(article_id),
+  time = dd |>
+    dplyr::filter(time_micro %in% c('yes')) |>
+    dplyr::pull(article_id),
+  climate= dd |>
+    dplyr::filter(climate_micro %in% c('buffered', 'decoupled'#, 'climate_only'
+                                       )) |>
+    dplyr::pull(article_id),
+  biology = dd |>
+    dplyr::filter(biology_micro %in% c('yes')) |>
+    dplyr::pull(article_id)
+)
+
+# with partials
+xmp <- list(
   space = dd |>
     dplyr::filter(space_micro %in% c('yes', 'partial')) |>
     dplyr::pull(article_id),
@@ -85,7 +103,8 @@ xms <- list(
     dplyr::filter(time_micro %in% c('yes', 'partial')) |>
     dplyr::pull(article_id),
   climate= dd |>
-    dplyr::filter(climate_micro %in% c('buffered', 'decoupled', 'climate_only')) |>
+    dplyr::filter(climate_micro %in% c('buffered', 'decoupled', 'climate_only'
+    )) |>
     dplyr::pull(article_id),
   biology = dd |>
     dplyr::filter(biology_micro %in% c('yes', 'partial')) |>
@@ -94,14 +113,11 @@ xms <- list(
 
 p_venn_s <- ggVennDiagram(xms, label_color = 'black', label_font = 'bold') +
   scale_fill_gradient(low="grey97",high = "springgreen", guide = 'none') +
-  ggtitle(paste0("Microrefugia (n = ", defined, ', ',undefined, ' Undefined)'))
+  ggtitle(paste0("Microrefugia: strict definitions (n = ", defined, ', ',undefined, ' Undefined)'))
 
-# ggpubr::ggarrange(
-#   ggVennDiagram(xc, label_color = 'black', label_font = 'bold') +
-#     scale_fill_gradient(low="grey97",high = "skyblue", guide = 'none') +
-#     ggtitle(paste0("Climate Refugia (n = ", n_cr, ')')),
-#   ggVennDiagram(xm, label_color = 'black', label_font = 'bold') +
-#     scale_fill_gradient(low="grey97",high = "springgreen", guide = 'none') +
-#     ggtitle(paste0("Microrefugia (n = ", n_mr, ')'))
-# )
-# ggsave('out/definition_venn_prelim.png', width =14, height = 6, bg = 'white')
+p_venn_p <- ggVennDiagram(xmp, label_color = 'black', label_font = 'bold') +
+  scale_fill_gradient(low="grey97",high = "springgreen", guide = 'none') +
+  ggtitle(paste0("Microrefugia: partial defnintions"))
+
+ggpubr::ggarrange(p_venn_s, p_venn_p, nrow = 1, ncol = 2) |>
+  ggsave(filename = 'venn_2pan.png', width = 12, height = 6, bg = 'white')
