@@ -956,7 +956,7 @@ ggplot(
 ggsave("out/res_by_year_other.png")
 
 
-# Stacked bar chart of climate metrics --------------------------------------------
+# Stacked bar chart of climate metrics / variables / resolution / spatial extent / resolution  --------------------------------------------
 #15.12.26
 library(dplyr)
 library(tidyr)
@@ -981,9 +981,10 @@ dat_micref = dat |>
     "microrefugia",
     "microclimatic refugia",
     "climatic microrefugia",
+    "hydrologic microrefugia",
     "climate microrefugia",
     "thermal microrefugia"
-  ))
+  )) 
 
 dat1 = dat_micref |> 
   dplyr::select(article_id, framework,
@@ -995,13 +996,53 @@ dat2 = dat_micref |>
                 refugia_term,
                 climate_variable_recoded)
 
-#garder les NA dans le stacked bar chart 
+#for the future microrefugia, take only studies with future aspect 
+
+dat_future = dat_micref |> 
+  mutate(
+    temporal_aspects = str_remove_all(temporal_aspects, "\\\""),
+    temporal_aspects = str_trim(temporal_aspects),
+    temporal_aspects = na_if(temporal_aspects, "NA")
+  ) |> 
+  filter(temporal_aspects %in% c(
+    "Future projections: forecasted microrefugia potential"
+  )) #nrow = 30
+
+d3 = dat_future |> 
+  dplyr::select(article_id, framework,
+                refugia_term,
+                temporal_aspects,
+                spatial_extent)
+
+
+d4 = dat_future |> 
+  dplyr::select(article_id, framework,
+                refugia_term,
+                temporal_aspects,
+                spatial_resolution_modelling_rs_new) 
+
+
+d5 = dat_future |> 
+  dplyr::select(article_id, framework,
+                refugia_term,
+                temporal_aspects,
+                climate_data_resolution_new)  |> 
+  mutate(
+    climate_data_resolution_new = replace(
+      climate_data_resolution_new,
+      climate_data_resolution_new %in% c("1000 m;25 m;50 cm",
+                                         "1000 m;50 m;point measurement",
+                                         "100 m;1000 m"),
+      "501-1000 m"
+    )
+  )
+
+unique(d5$climate_data_resolution_new)
 
 # remove reviews without case studies
 dat_clim_metric = dat1 |> 
   filter(framework != "Conceptual | Review") |> 
   separate_rows(exposure_considered, sep = ",\\s*") |> 
-  separate_rows(refugia_term, sep = ",\\s*") |> 
   # Remove escaped quotes
   mutate(exposure_considered = str_remove_all(exposure_considered, "\\\""),
          # remove white space
@@ -1018,18 +1059,73 @@ dat_clim_variable = dat2 |>
          climate_variable_recoded = ifelse(climate_variable_recoded == "NA", NA, climate_variable_recoded))
 
 
-unique(dat_clim_metric$framework) #Modelling (empirical), Modelling (theoretical)" kept
+unique(dat_clim_metric$framework) #Conceptual | Review, Modelling (theoretical)" kept
 unique(dat_clim_metric$exposure_considered)
-
 unique(dat_clim_variable$refugia_term)
 
 
 
-unique(dat$exposure_considered)
+data_spa_ext = d3 |> 
+  filter(framework != "Conceptual | Review") |> 
+  separate_rows(spatial_extent, sep = ",\\s*") |> 
+  # Remove escaped quotes
+  mutate(spatial_extent = str_remove_all(spatial_extent, "\\\""),
+         # remove white space
+         spatial_extent = str_trim(spatial_extent),
+         spatial_extent = ifelse(spatial_extent == "NA", NA, spatial_extent)) |> 
+  filter(
+    spatial_extent != "Not relevant" |
+      is.na(spatial_extent)
+  ) #remove "not relevant" but keep NA
+
+
+
+data_spa_res = d4 |> 
+  filter(framework != "Conceptual | Review") |> 
+  separate_rows(spatial_resolution_modelling_rs_new, sep = ",\\s*") |> 
+  # Remove escaped quotes
+  mutate(spatial_resolution_modelling_rs_new = str_remove_all(spatial_resolution_modelling_rs_new, "\\\""),
+         # remove white space
+         spatial_resolution_modelling_rs_new = str_trim(spatial_resolution_modelling_rs_new),
+         spatial_resolution_modelling_rs_new = ifelse(spatial_resolution_modelling_rs_new == "NA", NA, spatial_resolution_modelling_rs_new)) |> 
+  filter(
+    spatial_resolution_modelling_rs_new != "Not relevant" |
+      is.na(spatial_resolution_modelling_rs_new)
+  ) #remove "not relevant" but keep NA
+unique(data_spa_res$spatial_resolution_modelling_rs_new)
+
+
+
+data_clim_res = d5 |> 
+  filter(framework != "Conceptual | Review") |> 
+  separate_rows(climate_data_resolution_new, sep = ";\\s*") |> 
+  # Remove escaped quotes
+  mutate(climate_data_resolution_new = str_remove_all(climate_data_resolution_new, "\\\""),
+         # remove white space
+         climate_data_resolution_new = str_trim(climate_data_resolution_new),
+         climate_data_resolution_new = ifelse(climate_data_resolution_new == "NA", NA, climate_data_resolution_new)) |> 
+  filter(
+    climate_data_resolution_new != "Not relevant" |
+      is.na(climate_data_resolution_new)
+  )  |> 
+  mutate(
+    climate_data_resolution_new = case_when(
+      climate_data_resolution_new %in% c("point measurement", "50 cm") ~ "<1 m",
+      climate_data_resolution_new %in% c("25 m","30 m") ~ "11-30 m",
+      climate_data_resolution_new %in% c("50 m", "100 m") ~ "31-100 m",
+      climate_data_resolution_new %in% c("250 m") ~ "101-500 m",
+      climate_data_resolution_new %in% c("800 m", "1000 m", "501-1000 m") ~ "501-1000 m",
+      TRUE ~ NA_character_
+    )
+  )
+
+unique(data_clim_res$climate_data_resolution_new)
+
+
   ## climatic metric and legend preparation -----------------------------
 df_prop1 <- dat_clim_metric |>
   mutate(
-    exposure_considered = replace_na(as.character(exposure_considered), "NA"),
+    exposure_considered = replace_na(as.character(exposure_considered), "NA"), #to put the NA on the right of the graph
     #merge microclimatic offset and modulation - buffering, amplification, decoupling
     exposure_considered = case_when(
       exposure_considered %in% c("Microclimate offset or buffering",
@@ -1093,15 +1189,138 @@ colors_variables <- c(
 )
 
 
+## spatial extent and legend preparation -----------------------------
+
+df_prop3 <- data_spa_ext |>
+  mutate(spatial_extent = replace_na(as.character(spatial_extent), "NA")) |>
+  count(spatial_extent, name = "n") |>
+  mutate(prop = n / sum(n))
+
+
+ordered_levels3 <- df_prop3 |> 
+  filter(spatial_extent != "NA") |>
+  arrange(desc(prop)) |>
+  pull(spatial_extent)
+
+df_prop3 <- df_prop3 |>
+  mutate(spatial_extent = factor(spatial_extent,
+                          levels = c(ordered_levels3, "NA")))
+
+
+colors_spa_extent <- c(
+  "regional"    = "#006D2C",
+  "continental" = "#31A354",
+  "local"       = "#78C679",
+  "NA" = "grey70"
+)
+
+## spatial resolution and legend preparation -----------------------------
+
+df_prop4 <- data_spa_res|>
+  mutate(spatial_resolution_modelling_rs_new = replace_na(as.character(spatial_resolution_modelling_rs_new), "NA")) |>
+  count(spatial_resolution_modelling_rs_new, name = "n") |>
+  mutate(prop = n / sum(n))
+
+
+ordered_levels4 <- c("< 1 m",
+                      "11-30 m",
+                      "31-100 m",
+                      "101-500 m",
+                      "501-1000 m",
+                      "1001-5000 m")
+
+df_prop4 <- df_prop4 |>
+  mutate(spatial_resolution_modelling_rs_new = factor(spatial_resolution_modelling_rs_new,
+                                 levels = c(ordered_levels4, "NA")))
+
+colors_res <- c(
+  "11-30 m"      = "#4292C6",
+  "31-100 m"     = "#6BAED6",
+  "101-500 m"    = "#9ECAE1",
+  "501-1000 m"   = "#C6DBEF",
+  "1001-5000 m"  = "#DEEBF7",
+  "NA"           = "grey70"
+)
+
+
+## climate resolution -----------------------------
+#legend already done 
+
+df_prop5 <- data_clim_res|>
+  mutate(climate_data_resolution_new = replace_na(as.character(climate_data_resolution_new), "NA")) |>
+  count(climate_data_resolution_new, name = "n") |>
+  mutate(prop = n / sum(n))
+
+
+ordered_levels5 <- c("<1 m",
+                     "11-30 m",
+                     "31-100 m",
+                     "101-500 m",
+                     "501-1000 m",
+                     "1001-5000 m")
+
+df_prop5 <- df_prop5 |>
+  mutate(climate_data_resolution_new = factor(climate_data_resolution_new,
+                                       levels = c(ordered_levels5, "NA")))
 
 
 
   ## plots ------------------------------------
-df_prop1 <- df_prop1 |> mutate(panel = "Climate metrics")
-df_prop2 <- df_prop2 |> mutate(panel = "Climate variables")
+panel_levels <- c("Spatial extent - Future microrefugia",
+                  "Spatial resolution - Future microrefugia",
+                  "Climate resolution - Future microrefugia",
+                  "Climate metrics",
+                  "Climate variables")
+
+df_prop3 <- df_prop3 |> mutate(panel = factor("Spatial extent - Future microrefugia",     levels = panel_levels))
+df_prop4 <- df_prop4 |> mutate(panel = factor("Spatial resolution - Future microrefugia", levels = panel_levels))
+df_prop5 <- df_prop5 |> mutate(panel = factor("Climate resolution - Future microrefugia", levels = panel_levels))
+df_prop1 <- df_prop1 |> mutate(panel = factor("Climate metrics",    levels = panel_levels))
+df_prop2 <- df_prop2 |> mutate(panel = factor("Climate variables",  levels = panel_levels))
+
+#to have one legend for both
+df_prop4 <- df_prop4 |> mutate(resolution = spatial_resolution_modelling_rs_new)
+df_prop5 <- df_prop5 |> mutate(resolution = climate_data_resolution_new)
+
 library(scales)
 
 p <- ggplot () + 
+  
+  #spatial extent
+  geom_col(
+    data = df_prop3, 
+    aes( x= prop, y=" ", fill = spatial_extent),
+    position = position_stack(reverse = T),
+    width = 0.6, 
+    colour = "grey30",
+    linewidth = 0.3
+  ) +
+  scale_fill_manual(values = colors_spa_extent, name = "Spatial extent",
+                    guide = guide_legend(reverse = F, order = 1)) +
+  new_scale_fill() +
+  
+  #spatial resolution 
+  geom_col(
+    data = df_prop4, 
+    aes( x= prop, y=" ", fill = resolution),
+    position = position_stack(reverse = T),
+    width = 0.6, 
+    colour = "grey30",
+    linewidth = 0.3
+  ) +
+ 
+  #climate resolution 
+  geom_col(
+    data = df_prop5, 
+    aes( x= prop, y=" ", fill = resolution),
+    position = position_stack(reverse = T),
+    width = 0.6, 
+    colour = "grey30",
+    linewidth = 0.3
+  ) +
+  scale_fill_manual(values = colors_res, name = "Resolution",
+                    guide = guide_legend(reverse = F, order = 2)) +
+  new_scale_fill() +
   
   #climate metric
   
@@ -1114,7 +1333,7 @@ p <- ggplot () +
     linewidth = 0.3
   ) +
   scale_fill_manual(values = colors_metric, name = "Climate metrics",
-                    guide = guide_legend(reverse = F, order = 1)) +
+                    guide = guide_legend(reverse = F, order = 4)) +
   new_scale_fill() +
   
   #climate variables 
@@ -1127,7 +1346,9 @@ p <- ggplot () +
     linewidth = 0.3
   ) +
   scale_fill_manual(values = colors_variables, name = "Climate variables",
-                    guide = guide_legend(reverse = F, order = 2)) +
+                    guide = guide_legend(reverse = F, order = 5)) +
+  
+  #all 
   facet_wrap(~panel, ncol = 1) +
   scale_x_continuous(
     labels = percent_format(accuracy = 1),
@@ -1146,19 +1367,29 @@ p <- ggplot () +
     panel.grid.major.y = element_blank(),
     panel.grid.minor = element_blank()
   )
+p
+
+
+
+
+
+
 windows()
 p
-ggsave("out/climate_metrics_variables.pdf", dpi = 700)
-
-
-
-  ## climatic variables -----------------------------
+ggsave("out/figure_outline_GCB.pdf", dpi = 700)
 
 
 
 
+ids <- c("WOS:000394668800007",
+         "WOS:001037783900001",
+         "WOS:000406971800010")
+
+test <- dat[dat$article_id %in% ids, ]
 
 
 
-#les mettre un sous l'autre 
+
+
+
 
