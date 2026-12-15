@@ -958,15 +958,201 @@ ggsave("out/res_by_year_other.png")
 
 # Stacked bar chart of climate metrics --------------------------------------------
 #15.12.26
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(ggplot2)
+library(ggnewscale)
 
-dat = read.csv("data/cleaned_and_merged_data.csv")
+dat = read.csv("data/cleaned_and_merged_data___preliminary.csv")
 
-dat = dat |> 
+
+
+#take only studies for microclimate refugia
+dat_micref = dat |> 
+  separate_rows(refugia_term, sep = ",\\s*") |> 
+  mutate(
+    refugia_term = str_remove_all(refugia_term, "\\\""),
+    refugia_term = str_trim(refugia_term),
+    refugia_term = na_if(refugia_term, "NA")
+  ) |> 
+  filter(refugia_term %in% c(
+    "microclimate refugia",
+    "microrefugia",
+    "microclimatic refugia",
+    "climatic microrefugia",
+    "climate microrefugia",
+    "thermal microrefugia"
+  ))
+
+dat1 = dat_micref |> 
   dplyr::select(article_id, framework,
-                exposure_considered,
-                species_sensitivity_categories,
-                species_sensitivity_ie_what_is_the_vulnerable_part_of_the_species,
-                species_adaptability_genetic_adaptability_and_dispersal)
+                refugia_term,
+                exposure_considered)
+
+dat2 = dat_micref |> 
+  dplyr::select(article_id, framework,
+                refugia_term,
+                climate_variable_recoded)
+
+#garder les NA dans le stacked bar chart 
+
+# remove reviews without case studies
+dat_clim_metric = dat1 |> 
+  filter(framework != "Conceptual | Review") |> 
+  separate_rows(exposure_considered, sep = ",\\s*") |> 
+  separate_rows(refugia_term, sep = ",\\s*") |> 
+  # Remove escaped quotes
+  mutate(exposure_considered = str_remove_all(exposure_considered, "\\\""),
+         # remove white space
+         exposure_considered = str_trim(exposure_considered),
+         exposure_considered = ifelse(exposure_considered == "NA", NA, exposure_considered))
+
+dat_clim_variable = dat2 |> 
+  filter(framework != "Conceptual | Review") |> 
+  separate_rows(climate_variable_recoded, sep = ",\\s*") |> 
+  # Remove escaped quotes
+  mutate(climate_variable_recoded = str_remove_all(climate_variable_recoded, "\\\""),
+         # remove white space
+         climate_variable_recoded = str_trim(climate_variable_recoded),
+         climate_variable_recoded = ifelse(climate_variable_recoded == "NA", NA, climate_variable_recoded))
+
+
+unique(dat_clim_metric$framework) #Modelling (empirical), Modelling (theoretical)" kept
+unique(dat_clim_metric$exposure_considered)
+
+unique(dat_clim_variable$refugia_term)
+
+
+
+unique(dat$exposure_considered)
+  ## climatic metric and legend preparation -----------------------------
+df_prop1 <- dat_clim_metric |>
+  mutate(
+    exposure_considered = replace_na(as.character(exposure_considered), "NA"),
+    #merge microclimatic offset and modulation - buffering, amplification, decoupling
+    exposure_considered = case_when(
+      exposure_considered %in% c("Microclimate offset or buffering",
+                                 "Microclimate offset (buffering",
+                                 "amplification",
+                                 "decoupling)") ~
+        "Microclimate offset, buffering, amplification, decoupling",
+      TRUE ~ exposure_considered
+    )
+  ) |>
+  count(exposure_considered, name = "n") |>
+  mutate(prop = n / sum(n))
+
+unique(df_prop1$exposure_considered)
+
+ordered_levels <- df_prop1 |> 
+  filter(exposure_considered != "NA") |>
+  arrange(desc(prop)) |>
+  pull(exposure_considered)
+
+df_prop1 <- df_prop1 |>
+  mutate(exposure_considered = factor(exposure_considered,
+                                      levels = c(ordered_levels, "NA")))
+
+colors_metric <- c(
+  "CC magnitude" = "#7F3100",
+  "Microclimate variability" = "#9A3B00",
+  "Microclimate offset, buffering, amplification, decoupling" = "#A3452D",
+  "Microclimate decoupling" = "#A05B4A",
+  "CC velocity" = "#A06A5C",
+  "Macroclimate variability" = "#B48F86",
+  "NA" = "grey70"
+)
+
+## climatic variable and legend preparation -----------------------------
+
+df_prop2 <- dat_clim_variable |>
+  mutate(climate_variable_recoded = replace_na(as.character(climate_variable_recoded), "NA")) |>
+  count(climate_variable_recoded, name = "n") |>
+  mutate(prop = n / sum(n))
+
+
+ordered_levels2 <- df_prop2 |> 
+  filter(climate_variable_recoded != "NA") |>
+  arrange(desc(prop)) |>
+  pull(climate_variable_recoded)
+
+df_prop2 <- df_prop2 |>
+  mutate(climate_variable_recoded = factor(climate_variable_recoded,
+                                      levels = c(ordered_levels2, "NA")))
+
+
+colors_variables <- c(
+  "Temperature" = "#454153",
+  "Humidity" = "#615B7A",
+  "Precipitation" = "#7D75A1",
+  "Soil moisture"= "#998FC7",
+  "Other" = "#B7A9E2",
+  "Snow" = "#D4C2FC",
+  "NA" = "grey70"
+)
+
+
+
+
+
+  ## plots ------------------------------------
+df_prop1 <- df_prop1 |> mutate(panel = "Climate metrics")
+df_prop2 <- df_prop2 |> mutate(panel = "Climate variables")
+library(scales)
+
+p <- ggplot () + 
+  
+  #climate metric
+  
+  geom_col(
+    data = df_prop1, 
+    aes( x= prop, y=" ", fill = exposure_considered),
+    position = position_stack(reverse = T),
+    width = 0.6, 
+    colour = "grey30",
+    linewidth = 0.3
+  ) +
+  scale_fill_manual(values = colors_metric, name = "Climate metrics",
+                    guide = guide_legend(reverse = F, order = 1)) +
+  new_scale_fill() +
+  
+  #climate variables 
+  geom_col(
+    data = df_prop2,
+    aes(x = prop, y =" ", fill = climate_variable_recoded),
+    position = position_stack(reverse = T),
+    width = 0.6,
+    colour = "grey30",
+    linewidth = 0.3
+  ) +
+  scale_fill_manual(values = colors_variables, name = "Climate variables",
+                    guide = guide_legend(reverse = F, order = 2)) +
+  facet_wrap(~panel, ncol = 1) +
+  scale_x_continuous(
+    labels = percent_format(accuracy = 1),
+    expand = expansion(mult = c(0, 0.01))
+  ) +
+  labs(#title = "Climate metric and variables proportion",
+       x = "Proportion (%)", y = NULL
+  ) +
+  theme_minimal(base_size = 12
+  ) +
+  theme(
+    #plot.title = element_text(face = "bold", size = 16, hjust = 0.5),
+    strip.text = element_text(face = "bold", size = 16, hjust = 0.5),  # titres de chaque barre
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+windows()
+p
+ggsave("out/climate_metrics_variables.pdf", dpi = 700)
+
+
+
+  ## climatic variables -----------------------------
 
 
 
@@ -974,5 +1160,5 @@ dat = dat |>
 
 
 
-
+#les mettre un sous l'autre 
 
