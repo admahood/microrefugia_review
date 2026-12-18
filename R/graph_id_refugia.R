@@ -485,7 +485,7 @@ fut_spa_res = dat_future |>
     resolution != "Not relevant" |
       is.na(resolution)
   ) #remove "not relevant" but keep NA
-unique(spatial_res$resolution)
+#unique(spatial_res$resolution)
 
 fut_clim_res = dat_future |> 
   dplyr::select(article_id, framework,
@@ -530,16 +530,16 @@ df_fu_sp_ext <- fut_spa_ext |>
   mutate(prop = n / sum(n))
 
 
-ordered_fu_sp_ext <- c("regional","continental","local")
+ordered_fu_sp_ext <- c("local","regional","continental")
 
 df_fu_sp_ext <- df_fu_sp_ext |>
   mutate(spatial_extent = factor(spatial_extent,
                                  levels = c(ordered_fu_sp_ext, "NA")))
 
 colors_spa_extent <- c(
-  "regional"    = "#006D2C",
-  "continental" = "#31A354",
-  "local"       = "#78C679",
+  "local"       = "#006D2C",
+  "regional"    = "#31A354",
+  "continental" = "#78C679",
   "NA" = "grey70"
 )
 
@@ -597,7 +597,8 @@ df_fu_sp_ext <- df_fu_sp_ext |> mutate(panel = factor("Spatial extent",levels = 
 df_fu_sp_res <- df_fu_sp_res |> mutate(panel = factor("Spatial resolution", levels = panel_levels))
 df_fu_clim_res <- df_fu_clim_res |> mutate(panel = factor("Climate resolution", levels = panel_levels))
 
-
+library(ggnewscale)
+library(scales)
 p <- ggplot () + 
   
   #spatial extent
